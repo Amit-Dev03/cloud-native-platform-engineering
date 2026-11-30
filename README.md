@@ -13,7 +13,7 @@
 ## Complete Learning Guides
 
 - AWS/EKS edition: [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
-- Google Cloud/GKE edition: [GCP-CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](GCP-CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
+- Google Cloud/GKE edition: [gcp-guide/README.md](gcp-guide/README.md) — mind-map index with focused chapters and detailed reference
 
 Both guides are detailed, first-principles runbooks for rebuilding, operating, troubleshooting, and extending the platform.
 

@@ -2,7 +2,7 @@
 
 > **Purpose:** Recreate this repository's complete AWS platform engineering design on Google Cloud with an equivalent architecture, implementation sequence, operational workflow, and troubleshooting model.
 >
-> **Companion guide:** [`CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md`](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
+> **Companion guide:** [`CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md`](../CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
 >
 > **Scope:** Terraform, Google Cloud VPC, GKE, Artifact Registry, Workload Identity, Jenkins, Argo CD, Helm, Argo Rollouts, Gateway API, Envoy Gateway, Istio, Kyverno, Prometheus, Grafana, OpenTelemetry, Loki, Tempo, and Chaos Mesh.
 >
@@ -913,7 +913,7 @@ Jenkins should be able to reach:
 
 Block unnecessary outbound access. Log and alert on unexpected network behavior.
 
-Review [`jenkins/README.md`](jenkins/README.md) and adapt AWS credentials to GCP IAM.
+Review [`jenkins/README.md`](../jenkins/README.md) and adapt AWS credentials to GCP IAM.
 
 ---
 
@@ -956,7 +956,7 @@ GKE supports Kubernetes Pod Security Admission. Keep enforcement explicit:
 
 If Istio's legacy sidecar init container requires capabilities, do not weaken the namespace to privileged accidentally. Use a documented mode-compatible Pod Security configuration.
 
-Review [`CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md`](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md) for the Pod Security troubleshooting lesson from EKS.
+Review [`CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md`](../CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md) for the Pod Security troubleshooting lesson from EKS.
 
 ---
 
