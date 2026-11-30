@@ -10,6 +10,12 @@
 
 ---
 
+## Complete Learning Guide
+
+Start with [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md). It is the detailed, first-principles runbook for rebuilding, operating, troubleshooting, and extending every part of this project.
+
+---
+
 ## 1. Overview
 
 This project aims to design and implement a cloud-native platform on Amazon EKS using Infrastructure as Code, GitOps, modern Kubernetes networking, automated security controls, and comprehensive observability.
