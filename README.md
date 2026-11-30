@@ -10,9 +10,12 @@
 
 ---
 
-## Complete Learning Guide
+## Complete Learning Guides
 
-Start with [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md). It is the detailed, first-principles runbook for rebuilding, operating, troubleshooting, and extending every part of this project.
+- AWS/EKS edition: [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
+- Google Cloud/GKE edition: [GCP-CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](GCP-CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
+
+Both guides are detailed, first-principles runbooks for rebuilding, operating, troubleshooting, and extending the platform.
 
 ---
 
