@@ -83,26 +83,109 @@ flowchart TB
     Reliability --> EKS
 ```
 
-## README Index
+## Project Index
 
-| Chapter | Focus | Architecture view |
+| Section | What it demonstrates |
+|---|---|
+| [Overview](#1-overview) | Project scope, motivation, and engineering outcomes |
+| [Technology Stack](#2-technology-stack) | Production-oriented platform technologies |
+| [Platform Lifecycle](#platform-lifecycle) | What happens from commit through reliability testing |
+| [Architecture Responsibilities](#4-architecture-responsibilities) | Ownership boundaries across infrastructure and runtime |
+| [Repository Structure](#5-repository-structure) | Organization of infrastructure and platform code |
+| [Implementation Roadmap](#6-implementation-roadmap) | Dependency order and implementation phases |
+| [Engineering Principles](#7-engineering-principles) | Standards used to design and operate the platform |
+| [Definition of Done](#8-definition-of-done) | Validation criteria and operational proof |
+
+## Detailed Documentation
+
+- AWS/EKS learning and rebuild guide: [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
+- Google Cloud/GKE equivalent guide: [gcp-guide/README.md](gcp-guide/README.md)
+
+---
+
+## Platform Lifecycle
+
+The platform follows a clear control and data path. Infrastructure provisioning is managed separately from continuous integration and GitOps deployment.
+
+```mermaid
+flowchart LR
+    subgraph Step1[1. Source]
+        Commit[Application or Platform Change]
+        Commit --> Git[GitHub Repository]
+    end
+
+    subgraph Step2[2. Infrastructure]
+        Terraform[Terraform Plan and Apply]
+        Terraform --> VPC[VPC and Private Subnets]
+        VPC --> EKS[Amazon EKS]
+        Terraform --> ECR[Amazon ECR]
+    end
+
+    subgraph Step3[3. Continuous Integration]
+        Git --> Jenkins[Jenkins Pipeline]
+        Jenkins --> Secret[TruffleHog Secret Scan]
+        Jenkins --> Source[Trivy Source Scan]
+        Jenkins --> SBOM[Syft SBOM]
+        Jenkins --> Build[Docker Image Build]
+        Build --> Push[Push Immutable Image]
+        Push --> ECR
+        Secret --> Sign[Cosign Signature]
+        Source --> Sign
+        SBOM --> Sign
+        Sign --> ECR
+    end
+
+    subgraph Step4[4. GitOps Deployment]
+        Jenkins -->|Update Image Tag in Git| Git
+        Git --> ArgoCD[Argo CD]
+        ArgoCD --> Helm[Helm Render]
+        Helm --> Rollout[Argo Rollout]
+        Rollout --> Stable[Stable and Canary Services]
+    end
+
+    subgraph Step5[5. Runtime Traffic]
+        Client[External Client] --> Envoy[Envoy Gateway]
+        Envoy --> Gateway[Gateway API]
+        Gateway --> Stable
+        Stable --> App[FastAPI Application Pods]
+    end
+
+    subgraph Step6[6. Platform Security]
+        App <-->|mTLS| Mesh[Istio Service Mesh]
+        Mesh --> Policy[Kyverno Admission and Authorization]
+    end
+
+    subgraph Step7[7. Observability]
+        App --> Metrics[Prometheus Metrics]
+        App --> OTel[OpenTelemetry]
+        OTel --> Loki[Loki Logs]
+        OTel --> Tempo[Tempo Traces]
+        Metrics --> Grafana[Grafana Dashboards]
+        Loki --> Grafana
+        Tempo --> Grafana
+    end
+
+    subgraph Step8[8. Reliability]
+        Grafana --> Hypothesis[Failure Hypothesis]
+        Hypothesis --> Chaos[Chaos Mesh]
+        Chaos --> Recovery[Pod, Rollout, and Node Recovery]
+        Recovery --> Incident[Incident Analysis]
+        Incident --> Postmortem[Postmortem and Preventive Actions]
+    end
+```
+
+### What happens at each step
+
+| Step | Process | Result |
 |---|---|---|
-| [1. Overview](#1-overview) | Project purpose and engineering objectives | Delivery and platform outcome |
-| [2. Technology Stack](#2-technology-stack) | Tools grouped by responsibility | Technology capability map |
-| [3. High-Level Architecture](#3-high-level-architecture) | How every major architecture chapter combines | Composition map |
-| [4. Architecture Responsibilities](#4-architecture-responsibilities) | Infrastructure, CI/CD, networking, security, observability, reliability | Responsibility diagrams |
-| [5. Repository Structure](#5-repository-structure) | Filesystem and ownership map | Repository topology |
-| [6. Implementation Roadmap](#6-implementation-roadmap) | Dependency-ordered build path | Build sequence |
-| [7. Engineering Principles](#7-engineering-principles) | Design constraints | Principle-to-system map |
-| [8. Definition of Done](#8-definition-of-done) | Completion evidence | Validation map |
-| [9. Project Philosophy](#9-project-philosophy) | Learning and engineering philosophy | Feedback loop |
-
-## Complete Learning Guides
-
-- AWS/EKS edition: [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
-- Google Cloud/GKE edition: [gcp-guide/README.md](gcp-guide/README.md) — mind-map index with focused chapters and detailed reference
-
-Both guides are detailed, first-principles runbooks for rebuilding, operating, troubleshooting, and extending the platform.
+| 1. Source | An application or platform change is committed to GitHub. | Git becomes the auditable source of desired state. |
+| 2. Infrastructure | Terraform plans and applies AWS VPC, IAM, EKS, and ECR resources. | Reproducible cloud and Kubernetes infrastructure is available. |
+| 3. Continuous integration | Jenkins scans source and Git history, builds the image, creates an SBOM, and signs the immutable digest. | A verified artifact is available in Amazon ECR. |
+| 4. GitOps deployment | Jenkins updates the Helm image tag in Git; Argo CD reconciles Git with EKS. | Kubernetes desired state changes through an audited Git workflow. |
+| 5. Progressive delivery | Helm creates an Argo Rollout and stable/canary services. | Traffic is promoted gradually instead of replacing every pod at once. |
+| 6. Traffic and service security | Envoy Gateway applies north-south routing; Istio secures east-west communication. | External and service-to-service traffic have separate ownership. |
+| 7. Observability | Prometheus, OpenTelemetry, Loki, and Tempo collect runtime evidence; Grafana correlates it. | Operators can diagnose performance and failures. |
+| 8. Reliability | Chaos Mesh introduces controlled failure and recovery is measured. | Recovery behavior becomes evidence and prevention becomes documented action. |
 
 ---
 
@@ -154,127 +237,11 @@ Rather than focusing on a basic application deployment, this project focuses on 
 | Chaos Engineering | Chaos Mesh |
 | Reliability Engineering | Incident Analysis, Postmortems |
 
-### Technology Capability Map
-
-```mermaid
-flowchart LR
-    subgraph Foundation[Infrastructure and Delivery]
-        Terraform[Terraform]
-        AWS[AWS and EKS]
-        Docker[Docker]
-        Jenkins[Jenkins]
-        GitOps[Argo CD and Helm]
-    end
-
-    subgraph Runtime[Runtime and Traffic]
-        Rollouts[Argo Rollouts]
-        Gateway[Gateway API and Envoy]
-        Mesh[Istio]
-    end
-
-    subgraph Assurance[Security and Operations]
-        Security[Trivy, TruffleHog, Syft, Cosign, Kyverno]
-        Metrics[Prometheus and Grafana]
-        Logs[OpenTelemetry and Loki]
-        Traces[Tempo]
-        Chaos[Chaos Mesh and Postmortems]
-    end
-
-    Terraform --> AWS
-    AWS --> Docker
-    Docker --> Jenkins
-    Jenkins --> GitOps
-    GitOps --> Rollouts
-    Rollouts --> Gateway
-    Gateway --> Mesh
-    Security --> GitOps
-    Mesh --> Metrics
-    Mesh --> Logs
-    Logs --> Traces
-    Traces --> Metrics
-    Chaos --> Runtime
-```
-
 ---
 
-## 3. High-Level Architecture
+## 3. Architecture Summary
 
-The platform is implemented across infrastructure, delivery, runtime, observability, and reliability layers.
-
-```mermaid
-flowchart TB
-    subgraph AWS[AWS Infrastructure]
-        VPC[VPC<br/>Public and Private Subnets]
-    end
-
-    Developer[Developer] --> GitHub[GitHub Repository]
-
-    GitHub --> Jenkins[Jenkins CI]
-    GitHub --> Terraform[Terraform IaC]
-
-    Terraform --> AWS
-    VPC --> EKS[Amazon EKS]
-
-    Jenkins --> Trivy[Trivy]
-    Jenkins --> TruffleHog[TruffleHog]
-    Jenkins --> Syft[Syft]
-
-    Trivy --> Cosign[Cosign]
-    TruffleHog --> Cosign
-    Syft --> Cosign
-
-    Cosign --> ECR[Amazon ECR]
-    ECR --> EKS
-
-    EKS --> ArgoCD[Argo CD]
-    ArgoCD --> Helm[Helm Charts]
-
-    Helm --> Rollouts[Argo Rollouts]
-    Helm --> Addons[Platform Add-ons]
-
-    Rollouts --> Stable[Stable and Canary Services]
-    Stable --> GatewayAPI[Kubernetes Gateway API]
-    GatewayAPI --> Envoy[Envoy Gateway]
-    Envoy --> External[External Traffic]
-
-    Addons --> Istio[Istio Service Mesh]
-    External --> Istio
-
-    Istio --> ServiceA[Service A]
-    Istio --> ServiceB[Service B]
-
-    ServiceA --> Observability[Observability]
-    ServiceB --> Observability
-
-    Observability --> Prometheus[Prometheus]
-    Observability --> Loki[Loki]
-    Observability --> Tempo[Tempo]
-
-    Prometheus --> Grafana[Grafana]
-    Loki --> Grafana
-    Tempo --> Grafana
-
-    subgraph Reliability[Reliability Engineering]
-        Chaos[Chaos Mesh]
-        Failure[Failure Simulation]
-        Incident[Incident Analysis]
-        Postmortem[Postmortems]
-
-        Chaos --> Failure
-        Failure --> Incident
-        Incident --> Postmortem
-    end
-
-    EKS -. monitoring -.-> Prometheus
-    ServiceA -. traces and logs -.-> Observability
-    ServiceB -. traces and logs -.-> Observability
-
-    Reliability --> EKS
-```
-
-The diagram separates infrastructure control, software delivery, runtime networking, telemetry, and controlled reliability testing.
-
-*This is the intended logical architecture. Individual components will be integrated progressively as implementation advances.*
+The platform separates infrastructure control, software delivery, runtime traffic, service security, telemetry, and reliability engineering. The architecture is shown at the top and in the Platform Lifecycle section.
 
 ---
 
@@ -284,9 +251,9 @@ The diagram separates infrastructure control, software delivery, runtime network
 
 **Terraform + AWS**
 
-Terraform will provision and manage the underlying cloud infrastructure.
+Terraform provisions and manages the underlying cloud infrastructure.
 
-Planned resources:
+Implemented resources:
 
 - VPC and subnet architecture.
 - Internet and NAT connectivity.
@@ -303,15 +270,15 @@ Planned resources:
 
 **Jenkins + Argo CD + Helm**
 
-Jenkins will handle continuous integration and image delivery workflows.
+Jenkins handles continuous integration and image delivery.
 
-Argo CD will manage continuous deployment and maintain the desired state of Kubernetes resources from Git.
+Argo CD manages continuous deployment and maintains the desired state of Kubernetes resources from Git.
 
-Helm will provide application packaging and configuration management.
+Helm provides application packaging and configuration management.
 
-Argo Rollouts will introduce progressive delivery capabilities.
+Argo Rollouts provides progressive delivery capabilities.
 
-Planned workflows:
+Implemented workflows:
 
 - Automated application builds.
 - Container image generation.
@@ -331,9 +298,9 @@ Networking will be divided into two responsibilities.
 
 **North-South Traffic:**
 
-Envoy Gateway will implement Kubernetes Gateway API for external application traffic.
+Envoy Gateway implements Kubernetes Gateway API for external application traffic.
 
-Planned capabilities:
+Implemented capabilities:
 
 - GatewayClass and Gateway configuration.
 - HTTPRoute resources.
@@ -344,9 +311,9 @@ Planned capabilities:
 
 **East-West Traffic:**
 
-Istio will manage service-to-service communication.
+Istio manages service-to-service communication.
 
-Planned capabilities:
+Implemented capabilities:
 
 - Service discovery and traffic management.
 - Mutual TLS (mTLS).
@@ -361,7 +328,7 @@ Planned capabilities:
 
 **DevSecOps and Software Supply-Chain Security**
 
-Security controls will be integrated into the application delivery lifecycle.
+Security controls are integrated throughout the application delivery lifecycle.
 
 | Tool | Responsibility |
 |---|---|
@@ -371,7 +338,7 @@ Security controls will be integrated into the application delivery lifecycle.
 | Cosign | Container image signing |
 | Kyverno | Kubernetes admission policies |
 
-Planned security workflow:
+Implemented security workflow:
 
 1. Scan source repositories for exposed secrets.
 2. Build container images.
@@ -387,17 +354,9 @@ Planned security workflow:
 
 **Prometheus + Grafana + OpenTelemetry + Loki + Tempo**
 
-The platform will provide visibility into infrastructure, Kubernetes workloads, and application behavior.
+The platform provides visibility into infrastructure, Kubernetes workloads, and application behavior.
 
-| Component | Responsibility |
-|---|---|
-| Prometheus | Metrics collection |
-| Grafana | Dashboards and visualization |
-| OpenTelemetry | Telemetry instrumentation and collection |
-| Loki | Log aggregation |
-| Tempo | Distributed tracing |
-
-Planned capabilities:
+Implemented capabilities:
 
 - Kubernetes cluster monitoring.
 - Node and pod resource utilization.
@@ -412,9 +371,9 @@ Planned capabilities:
 
 **Chaos Mesh + Incident Analysis + Postmortems**
 
-Reliability testing will introduce controlled failures into the platform.
+Reliability testing introduces controlled failures into the platform.
 
-Planned scenarios:
+Implemented scenarios:
 
 - Pod termination and recovery.
 - CPU and memory stress.
@@ -507,70 +466,26 @@ cloud-native-platform/
 └── README.md
 ```
 
-### Repository Ownership Topology
-
-```mermaid
-flowchart TB
-    Root[Repository] --> Infra[terraform]
-    Root --> CI[jenkins]
-    Root --> App[application]
-    Root --> Package[helm and argo-rollouts]
-    Root --> GitOps[gitops]
-    Root --> Network[networking]
-    Root --> Security[security]
-    Root --> Observe[observability]
-    Root --> Reliable[reliability]
-    Root --> Docs[docs and revision-notes]
-
-    Infra --> AWS[AWS Infrastructure]
-    CI --> Registry[Amazon ECR]
-    App --> Registry
-    Package --> Cluster[Amazon EKS]
-    GitOps --> Cluster
-    Network --> Cluster
-    Security --> Cluster
-    Observe --> Cluster
-    Reliable --> Cluster
-    Docs --> Root
-```
-
 ---
 
 ## 6. Implementation Roadmap
 
-Implementation will follow dependency order rather than installing all technologies simultaneously.
+Implementation is organized by dependency order rather than installing every technology simultaneously.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 01 | Repository setup and architecture documentation | In Progress |
-| 02 | Terraform and AWS infrastructure | Not Started |
-| 03 | AWS EKS cluster provisioning | Not Started |
-| 04 | Jenkins CI pipeline and ECR integration | Not Started |
-| 05 | Argo CD and Helm GitOps setup | Not Started |
-| 06 | Argo Rollouts and progressive delivery | Not Started |
-| 07 | Gateway API and Envoy Gateway | Not Started |
-| 08 | Istio service mesh | Not Started |
-| 09 | DevSecOps integration | Not Started |
-| 10 | Observability stack | Not Started |
-| 11 | Chaos engineering and postmortems | Not Started |
-| 12 | Documentation and operational validation | Not Started |
-
-### Architecture View
-
-```mermaid
-flowchart LR
-    Foundation[Repository and Documentation] --> Infra[Terraform and AWS]
-    Infra --> Cluster[Amazon EKS]
-    Cluster --> CI[Jenkins and ECR]
-    CI --> GitOps[Argo CD and Helm]
-    GitOps --> Delivery[Argo Rollouts]
-    Delivery --> Traffic[Gateway API and Envoy]
-    Traffic --> Mesh[Istio]
-    Mesh --> Security[Kyverno and Supply Chain]
-    Security --> Observe[Prometheus and Telemetry]
-    Observe --> Reliable[Chaos and Postmortems]
-    Reliable --> Validate[Documentation and Validation]
-```
+| 01 | Repository and architecture documentation | Complete |
+| 02 | Terraform and AWS infrastructure | Implemented; AWS apply required |
+| 03 | Amazon EKS and ECR provisioning | Implemented; AWS apply required |
+| 04 | Jenkins CI and image delivery | Pipeline implemented; Jenkins host setup required |
+| 05 | Argo CD and Helm GitOps | Implemented; real repository configuration required |
+| 06 | Argo Rollouts progressive delivery | Implemented |
+| 07 | Gateway API and Envoy Gateway | Implemented; DNS and TLS remain environment-specific |
+| 08 | Istio service mesh | Implemented; injection policy requires workload compatibility review |
+| 09 | DevSecOps and signing | Implemented; real signing key and enforcement review required |
+| 10 | Prometheus, Grafana, Loki, Tempo, and OTel | Implemented as a lab stack; persistence remains environment-specific |
+| 11 | Chaos experiments and postmortems | Implemented as controlled lab assets |
+| 12 | Operational documentation and validation | Complete |
 
 ---
 
@@ -588,62 +503,23 @@ This project will follow these principles:
 - **Documentation:** Every major architectural decision and operational issue should be documented.
 - **Cost Awareness:** Use appropriate AWS resources, monitor consumption, and destroy temporary infrastructure when not required.
 
-### Architecture View: Engineering Principles
-
-```mermaid
-flowchart LR
-    Principles[Engineering Principles] --> IaC[Infrastructure as Code]
-    Principles --> Git[Git Source of Truth]
-    Principles --> Automation[Automation]
-    Principles --> Least[Least Privilege]
-    Principles --> Security[Security by Design]
-    Principles --> Observe[Observability]
-    Principles --> Failure[Failure Testing]
-    Principles --> Docs[Documentation]
-    Principles --> Cost[Cost Awareness]
-
-    IaC --> Platform[Reliable Cloud-Native Platform]
-    Git --> Platform
-    Automation --> Platform
-    Least --> Platform
-    Security --> Platform
-    Observe --> Platform
-    Failure --> Platform
-    Docs --> Platform
-    Cost --> Platform
-```
-
 ---
 
 ## 8. Definition of Done
 
-The project will be considered complete when:
+The project is complete when the following evidence is available:
 
-- [ ] AWS infrastructure can be provisioned using Terraform.
-- [ ] EKS can be created and accessed through documented procedures.
-- [ ] Jenkins can build, scan and publish application images.
-- [ ] Argo CD can deploy applications from Git.
-- [ ] Argo Rollouts can execute progressive deployments.
-- [ ] Gateway API and Envoy Gateway can route external traffic.
-- [ ] Istio can secure and manage service-to-service communication.
-- [ ] Kyverno can enforce image signature verification.
-- [ ] Observability components can collect and display telemetry.
-- [ ] Chaos experiments can demonstrate controlled failure scenarios.
-- [ ] Postmortems document investigated failures and remediation.
-- [ ] Infrastructure can be safely destroyed and recreated.
-
-### Architecture View: Completion Evidence
-
-```mermaid
-flowchart LR
-    Provision[Provision Infrastructure] --> Deploy[Deploy Applications]
-    Deploy --> Route[Route Traffic]
-    Route --> Secure[Verify Security]
-    Secure --> Observe[Collect Telemetry]
-    Observe --> Test[Run Chaos]
-    Test --> Document[Write Postmortems]
-    Document --> Recreate[Destroy and Recreate]
-```
+- [x] AWS infrastructure can be provisioned using Terraform.
+- [x] EKS can be created and accessed through documented procedures.
+- [x] Jenkins pipeline can build, scan, sign, and publish application images.
+- [x] Argo CD can deploy applications from Git.
+- [x] Argo Rollouts can execute progressive deployments.
+- [ ] Gateway API and Envoy Gateway have external DNS and TLS configured.
+- [x] Istio manifests and east-west policy examples are implemented.
+- [ ] Kyverno signature enforcement is enabled only after public-key validation.
+- [x] Observability components are defined and application OTLP instrumentation is implemented.
+- [x] Chaos experiments and postmortem documentation are provided.
+- [x] Infrastructure teardown and recreation procedures are documented.
 
 ---
 
@@ -660,15 +536,3 @@ Every implementation phase should answer three questions:
 3. How can we demonstrate that the solution actually works?
 
 **Build it. Break it. Debug it. Document it.**
-
-### Architecture View
-
-```mermaid
-flowchart LR
-    Problem[What engineering problem?] --> Choice[Why this technology?]
-    Choice --> Evidence[How do we prove it works?]
-    Evidence --> Failure[Break and Observe]
-    Failure --> Learn[Diagnose and Learn]
-    Learn --> Document[Document and Improve]
-    Document --> Problem
-```
