@@ -1,6 +1,6 @@
 replicaCount: 3
 image:
-  repository: REPLACE_WITH_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/cloud-native-platform/sample-app
+  repository: 413816840702.dkr.ecr.ap-south-1.amazonaws.com/cloud-native-platform/sample-app
   tag: "git-bootstrap"
   pullPolicy: IfNotPresent
 service:

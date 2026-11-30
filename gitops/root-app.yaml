@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/REPLACE_ME/cloud-native-platform-engineering.git
+    repoURL: https://github.com/Amit-Dev03/cloud-native-platform-engineering.git
     targetRevision: main
     path: gitops/platform
     directory:
