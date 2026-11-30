@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: sample-app-pod-kill
+  namespace: sample-app
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - sample-app
+    labelSelectors:
+      app.kubernetes.io/name: sample-app
+  scheduler:
+    cron: "@every 10m"
+  duration: "30s"

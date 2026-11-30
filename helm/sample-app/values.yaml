@@ -1,0 +1,27 @@
+replicaCount: 3
+image:
+  repository: REPLACE_WITH_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/cloud-native-platform/sample-app
+  tag: "git-bootstrap"
+  pullPolicy: IfNotPresent
+service:
+  port: 8000
+  targetPort: 8000
+rollout:
+  enabled: true
+  canary:
+    steps:
+      - setWeight: 20
+      - pause: { duration: 60 }
+      - setWeight: 50
+      - pause: { duration: 120 }
+      - setWeight: 100
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+podAnnotations: {}
+env:
+  APP_ENV: dev

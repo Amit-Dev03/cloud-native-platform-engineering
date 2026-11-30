@@ -1,0 +1,117 @@
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  environment {
+    AWS_REGION = 'ap-south-1'
+    ECR_REPOSITORY = 'cloud-native-platform/sample-app'
+    IMAGE_TAG = "git-${GIT_COMMIT.take(12)}"
+    AWS_ACCOUNT_ID = credentials('aws-account-id')
+  }
+
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+
+    stage('Secret scan') {
+      steps {
+        sh '''
+          docker run --rm -v "$WORKSPACE:/repo" trufflesecurity/trufflehog:latest \
+            git file:///repo --no-update --fail
+        '''
+      }
+    }
+
+    stage('Filesystem scan') {
+      steps {
+        sh '''
+          docker run --rm -v "$WORKSPACE:/src" aquasec/trivy:latest \
+            fs --exit-code 1 --severity HIGH,CRITICAL /src
+        '''
+      }
+    }
+
+    stage('Build and push') {
+      steps {
+        withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
+          credentialsId: 'aws-jenkins-credentials']]) {
+          sh '''
+            set -euo pipefail
+            aws ecr get-login-password --region "$AWS_REGION" \
+              | docker login --username AWS --password-stdin \
+                "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+            docker build -t "$ECR_REPOSITORY:$IMAGE_TAG" application/
+            docker tag "$ECR_REPOSITORY:$IMAGE_TAG" \
+              "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
+            docker push \
+              "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
+          '''
+        }
+      }
+    }
+
+    stage('Image scan and SBOM') {
+      steps {
+        sh '''
+          set -euo pipefail
+          IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker run --rm aquasec/trivy:latest image \
+            --exit-code 1 --severity HIGH,CRITICAL "$IMAGE"
+          docker run --rm -v "$WORKSPACE:/out" anchore/syft:latest \
+            "$IMAGE" -o spdx-json=/out/sbom.spdx.json
+        '''
+        archiveArtifacts artifacts: 'sbom.spdx.json', fingerprint: true
+      }
+    }
+
+    stage('Sign image') {
+      steps {
+        withCredentials([file(credentialsId: 'cosign-private-key', variable: 'COSIGN_KEY'),
+                         string(credentialsId: 'cosign-password', variable: 'COSIGN_PASSWORD')]) {
+          withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
+            credentialsId: 'aws-jenkins-credentials']]) {
+            sh '''
+              set -euo pipefail
+              IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
+              DIGEST=$(aws ecr describe-images \
+                --repository-name "$ECR_REPOSITORY" \
+                --image-ids imageTag="$IMAGE_TAG" \
+                --query 'imageDetails[0].imageDigest' --output text)
+              cosign sign --yes --key "$COSIGN_KEY" "$IMAGE@$DIGEST"
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Update GitOps image tag') {
+      steps {
+        withCredentials([gitUsernamePassword(credentialsId: 'gitops-write-token',
+          gitToolName: 'Default')]) {
+          sh '''
+            set -euo pipefail
+            git config user.name "jenkins-ci"
+            git config user.email "jenkins-ci@example.invalid"
+            sed -i "s/^  tag: .*/  tag: \\"$IMAGE_TAG\\"/" helm/sample-app/values.yaml
+            git add helm/sample-app/values.yaml
+            git commit -m "chore(gitops): deploy $IMAGE_TAG" || true
+            git push origin HEAD:main
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'docker logout || true'
+      cleanWs()
+    }
+  }
+}

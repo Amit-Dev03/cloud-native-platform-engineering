@@ -1,0 +1,1 @@
+Service: {{ include "sample-app.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
