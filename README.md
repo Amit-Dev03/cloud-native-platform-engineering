@@ -71,92 +71,80 @@ Rather than focusing on a basic application deployment, this project focuses on 
 
 ## 3. High-Level Architecture
 
-The platform will be implemented in multiple layers.
+The platform is implemented across infrastructure, delivery, runtime, observability, and reliability layers.
 
-```text
-                    DEVELOPER
-                        |
-                        v
-                 GitHub Repository
-                        |
-              +---------+----------+
-              |                    |
-              v                    v
-         Jenkins CI          Terraform IaC
-              |                    |
-       +------+-------+            |
-       |      |       |            v
-       v      v       v       AWS Infrastructure
-    Trivy  TruffleHog Syft     +----------------+
-              |                |      VPC       |
-              v                |  Public/Private|
-           Cosign              |    Subnets     |
-              |                +-------+--------+
-              v                        |
-          Amazon ECR                   v
-              |                    Amazon EKS
-              |                        |
-              +------------------------+
-                                       |
-                                       v
-                                   Argo CD
-                                       |
-                                  Helm Charts
-                                       |
-                         +-------------+-------------+
-                         |                           |
-                         v                           v
-                    Argo Rollouts               Platform Add-ons
-                         |                           |
-                         v                           |
-                  Kubernetes Services                |
-                         |                           |
-                         v                           |
-                   Gateway API                      |
-                         |                           |
-                         v                           |
-                   Envoy Gateway                    |
-                         |                           |
-                         v                           |
-                  External Traffic                  |
-                                                     |
-                       +-----------------------------+
-                       |
-                       v
-                 Istio Service Mesh
-                       |
-              Service-to-Service Traffic
-                       |
-             +---------+----------+
-             |                    |
-             v                    v
-         Service A             Service B
-             |                    |
-             +---------+----------+
-                       |
-                       v
-                 Observability
-                       |
-          +------------+------------+
-          |            |            |
-          v            v            v
-      Prometheus     Loki         Tempo
-          |            |            |
-          +------------+------------+
-                       |
-                       v
-                    Grafana
+```mermaid
+flowchart TB
+    subgraph AWS[AWS Infrastructure]
+        VPC[VPC<br/>Public and Private Subnets]
+    end
 
-              Reliability Engineering
-                       |
-                   Chaos Mesh
-                       |
-              Failure Simulation
-                       |
-                Incident Analysis
-                       |
-                   Postmortems
+    Developer[Developer] --> GitHub[GitHub Repository]
+
+    GitHub --> Jenkins[Jenkins CI]
+    GitHub --> Terraform[Terraform IaC]
+
+    Terraform --> AWS
+    VPC --> EKS[Amazon EKS]
+
+    Jenkins --> Trivy[Trivy]
+    Jenkins --> TruffleHog[TruffleHog]
+    Jenkins --> Syft[Syft]
+
+    Trivy --> Cosign[Cosign]
+    TruffleHog --> Cosign
+    Syft --> Cosign
+
+    Cosign --> ECR[Amazon ECR]
+    ECR --> EKS
+
+    EKS --> ArgoCD[Argo CD]
+    ArgoCD --> Helm[Helm Charts]
+
+    Helm --> Rollouts[Argo Rollouts]
+    Helm --> Addons[Platform Add-ons]
+
+    Rollouts --> Stable[Stable and Canary Services]
+    Stable --> GatewayAPI[Kubernetes Gateway API]
+    GatewayAPI --> Envoy[Envoy Gateway]
+    Envoy --> External[External Traffic]
+
+    Addons --> Istio[Istio Service Mesh]
+    External --> Istio
+
+    Istio --> ServiceA[Service A]
+    Istio --> ServiceB[Service B]
+
+    ServiceA --> Observability[Observability]
+    ServiceB --> Observability
+
+    Observability --> Prometheus[Prometheus]
+    Observability --> Loki[Loki]
+    Observability --> Tempo[Tempo]
+
+    Prometheus --> Grafana[Grafana]
+    Loki --> Grafana
+    Tempo --> Grafana
+
+    subgraph Reliability[Reliability Engineering]
+        Chaos[Chaos Mesh]
+        Failure[Failure Simulation]
+        Incident[Incident Analysis]
+        Postmortem[Postmortems]
+
+        Chaos --> Failure
+        Failure --> Incident
+        Incident --> Postmortem
+    end
+
+    EKS -. monitoring -.-> Prometheus
+    ServiceA -. traces and logs -.-> Observability
+    ServiceB -. traces and logs -.-> Observability
+
+    Reliability --> EKS
 ```
+
+The diagram separates infrastructure control, software delivery, runtime networking, telemetry, and controlled reliability testing.
 
 *This is the intended logical architecture. Individual components will be integrated progressively as implementation advances.*
 
