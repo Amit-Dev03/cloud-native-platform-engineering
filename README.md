@@ -10,6 +10,93 @@
 
 ---
 
+## Master Architecture
+
+```mermaid
+flowchart TB
+    subgraph AWS[AWS Infrastructure]
+        VPC[VPC<br/>Public and Private Subnets]
+        EKS[Amazon EKS]
+        VPC --> EKS
+    end
+
+    Developer[Developer] --> GitHub[GitHub Repository]
+
+    GitHub --> Jenkins[Jenkins CI]
+    GitHub --> Terraform[Terraform IaC]
+
+    Terraform --> AWS
+
+    Jenkins --> Trivy[Trivy]
+    Jenkins --> TruffleHog[TruffleHog]
+    Jenkins --> Syft[Syft]
+
+    Trivy --> Cosign[Cosign]
+    TruffleHog --> Cosign
+    Syft --> Cosign
+
+    Cosign --> ECR[Amazon ECR]
+    ECR --> EKS
+
+    EKS --> ArgoCD[Argo CD]
+    ArgoCD --> Helm[Helm Charts]
+
+    Helm --> Rollouts[Argo Rollouts]
+    Helm --> Addons[Platform Add-ons]
+
+    Rollouts --> Services[Stable and Canary Services]
+    Services --> GatewayAPI[Kubernetes Gateway API]
+    GatewayAPI --> Envoy[Envoy Gateway]
+    Envoy --> External[External Traffic]
+
+    Addons --> Istio[Istio Service Mesh]
+    External --> Istio
+
+    Istio --> ServiceA[Service A]
+    Istio --> ServiceB[Service B]
+
+    ServiceA --> Observability[Observability]
+    ServiceB --> Observability
+
+    Observability --> Prometheus[Prometheus]
+    Observability --> Loki[Loki]
+    Observability --> Tempo[Tempo]
+
+    Prometheus --> Grafana[Grafana]
+    Loki --> Grafana
+    Tempo --> Grafana
+
+    subgraph Reliability[Reliability Engineering]
+        Chaos[Chaos Mesh]
+        Failure[Failure Simulation]
+        Incident[Incident Analysis]
+        Postmortem[Postmortems]
+
+        Chaos --> Failure
+        Failure --> Incident
+        Incident --> Postmortem
+    end
+
+    EKS -. monitoring -.-> Prometheus
+    ServiceA -. traces and logs -.-> Observability
+    ServiceB -. traces and logs -.-> Observability
+    Reliability --> EKS
+```
+
+## README Index
+
+| Chapter | Focus | Architecture view |
+|---|---|---|
+| [1. Overview](#1-overview) | Project purpose and engineering objectives | Delivery and platform outcome |
+| [2. Technology Stack](#2-technology-stack) | Tools grouped by responsibility | Technology capability map |
+| [3. High-Level Architecture](#3-high-level-architecture) | How every major architecture chapter combines | Composition map |
+| [4. Architecture Responsibilities](#4-architecture-responsibilities) | Infrastructure, CI/CD, networking, security, observability, reliability | Responsibility diagrams |
+| [5. Repository Structure](#5-repository-structure) | Filesystem and ownership map | Repository topology |
+| [6. Implementation Roadmap](#6-implementation-roadmap) | Dependency-ordered build path | Build sequence |
+| [7. Engineering Principles](#7-engineering-principles) | Design constraints | Principle-to-system map |
+| [8. Definition of Done](#8-definition-of-done) | Completion evidence | Validation map |
+| [9. Project Philosophy](#9-project-philosophy) | Learning and engineering philosophy | Feedback loop |
+
 ## Complete Learning Guides
 
 - AWS/EKS edition: [CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md](CLOUD-NATIVE-PLATFORM-ENGINEERING-GUIDE.md)
@@ -66,6 +153,47 @@ Rather than focusing on a basic application deployment, this project focuses on 
 | Distributed Tracing | Tempo |
 | Chaos Engineering | Chaos Mesh |
 | Reliability Engineering | Incident Analysis, Postmortems |
+
+### Technology Capability Map
+
+```mermaid
+flowchart LR
+    subgraph Foundation[Infrastructure and Delivery]
+        Terraform[Terraform]
+        AWS[AWS and EKS]
+        Docker[Docker]
+        Jenkins[Jenkins]
+        GitOps[Argo CD and Helm]
+    end
+
+    subgraph Runtime[Runtime and Traffic]
+        Rollouts[Argo Rollouts]
+        Gateway[Gateway API and Envoy]
+        Mesh[Istio]
+    end
+
+    subgraph Assurance[Security and Operations]
+        Security[Trivy, TruffleHog, Syft, Cosign, Kyverno]
+        Metrics[Prometheus and Grafana]
+        Logs[OpenTelemetry and Loki]
+        Traces[Tempo]
+        Chaos[Chaos Mesh and Postmortems]
+    end
+
+    Terraform --> AWS
+    AWS --> Docker
+    Docker --> Jenkins
+    Jenkins --> GitOps
+    GitOps --> Rollouts
+    Rollouts --> Gateway
+    Gateway --> Mesh
+    Security --> GitOps
+    Mesh --> Metrics
+    Mesh --> Logs
+    Logs --> Traces
+    Traces --> Metrics
+    Chaos --> Runtime
+```
 
 ---
 
@@ -379,6 +507,33 @@ cloud-native-platform/
 └── README.md
 ```
 
+### Repository Ownership Topology
+
+```mermaid
+flowchart TB
+    Root[Repository] --> Infra[terraform]
+    Root --> CI[jenkins]
+    Root --> App[application]
+    Root --> Package[helm and argo-rollouts]
+    Root --> GitOps[gitops]
+    Root --> Network[networking]
+    Root --> Security[security]
+    Root --> Observe[observability]
+    Root --> Reliable[reliability]
+    Root --> Docs[docs and revision-notes]
+
+    Infra --> AWS[AWS Infrastructure]
+    CI --> Registry[Amazon ECR]
+    App --> Registry
+    Package --> Cluster[Amazon EKS]
+    GitOps --> Cluster
+    Network --> Cluster
+    Security --> Cluster
+    Observe --> Cluster
+    Reliable --> Cluster
+    Docs --> Root
+```
+
 ---
 
 ## 6. Implementation Roadmap
@@ -400,6 +555,23 @@ Implementation will follow dependency order rather than installing all technolog
 | 11 | Chaos engineering and postmortems | Not Started |
 | 12 | Documentation and operational validation | Not Started |
 
+### Architecture View
+
+```mermaid
+flowchart LR
+    Foundation[Repository and Documentation] --> Infra[Terraform and AWS]
+    Infra --> Cluster[Amazon EKS]
+    Cluster --> CI[Jenkins and ECR]
+    CI --> GitOps[Argo CD and Helm]
+    GitOps --> Delivery[Argo Rollouts]
+    Delivery --> Traffic[Gateway API and Envoy]
+    Traffic --> Mesh[Istio]
+    Mesh --> Security[Kyverno and Supply Chain]
+    Security --> Observe[Prometheus and Telemetry]
+    Observe --> Reliable[Chaos and Postmortems]
+    Reliable --> Validate[Documentation and Validation]
+```
+
 ---
 
 ## 7. Engineering Principles
@@ -415,6 +587,31 @@ This project will follow these principles:
 - **Failure Testing:** Validate recovery mechanisms through controlled experiments.
 - **Documentation:** Every major architectural decision and operational issue should be documented.
 - **Cost Awareness:** Use appropriate AWS resources, monitor consumption, and destroy temporary infrastructure when not required.
+
+### Architecture View: Engineering Principles
+
+```mermaid
+flowchart LR
+    Principles[Engineering Principles] --> IaC[Infrastructure as Code]
+    Principles --> Git[Git Source of Truth]
+    Principles --> Automation[Automation]
+    Principles --> Least[Least Privilege]
+    Principles --> Security[Security by Design]
+    Principles --> Observe[Observability]
+    Principles --> Failure[Failure Testing]
+    Principles --> Docs[Documentation]
+    Principles --> Cost[Cost Awareness]
+
+    IaC --> Platform[Reliable Cloud-Native Platform]
+    Git --> Platform
+    Automation --> Platform
+    Least --> Platform
+    Security --> Platform
+    Observe --> Platform
+    Failure --> Platform
+    Docs --> Platform
+    Cost --> Platform
+```
 
 ---
 
@@ -435,6 +632,19 @@ The project will be considered complete when:
 - [ ] Postmortems document investigated failures and remediation.
 - [ ] Infrastructure can be safely destroyed and recreated.
 
+### Architecture View: Completion Evidence
+
+```mermaid
+flowchart LR
+    Provision[Provision Infrastructure] --> Deploy[Deploy Applications]
+    Deploy --> Route[Route Traffic]
+    Route --> Secure[Verify Security]
+    Secure --> Observe[Collect Telemetry]
+    Observe --> Test[Run Chaos]
+    Test --> Document[Write Postmortems]
+    Document --> Recreate[Destroy and Recreate]
+```
+
 ---
 
 ## 9. Project Philosophy
@@ -451,9 +661,14 @@ Every implementation phase should answer three questions:
 
 **Build it. Break it. Debug it. Document it.**
 
----
+### Architecture View
 
-**Project Status:** Architecture and initial documentation  
-**Cloud Provider:** AWS  
-**Orchestration Platform:** Amazon EKS  
-**Focus:** DevOps Engineering | Platform Engineering | Cloud-Native Infrastructure
+```mermaid
+flowchart LR
+    Problem[What engineering problem?] --> Choice[Why this technology?]
+    Choice --> Evidence[How do we prove it works?]
+    Evidence --> Failure[Break and Observe]
+    Failure --> Learn[Diagnose and Learn]
+    Learn --> Document[Document and Improve]
+    Document --> Problem
+```
